@@ -1,0 +1,66 @@
+﻿# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Laravel
+backend/vendor/
+backend/.phpunit.cache/
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*
+backend/public/storage
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and backups
+*.log
+*.bak
+*.sql.gz
+storage/logs/*
+storage/uploads/*
+storage/documents/*
+storage/reports/*
+
+# Database backups and local data
+*.sql
+*.sqlite
+*.db
+
+# Local timestamped and legacy code backups
+*.backup*
+*.bak
+*.before_*
+*.pre_*
+*.repair-backup
+*.bank_slip_backup*
+*.encoding_backup*
+*_backup_*.php
+*_backup_*.jsx
+
+payment_backup_*/
+
+# Report-related backups
+*.reports_backup_*
+
+# Frontend dated snapshots
+frontend/src/*.before-*.jsx
