@@ -184,6 +184,75 @@ class AuthenticationSecurityTest extends TestCase
         ]);
     }
 
+    public function test_cancelled_appointment_cannot_be_reviewed(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $appointment = $this->createAppointmentFor($customer);
+
+        $this->actingAs($customer, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/cancel')
+            ->assertOk();
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/review', [
+                'status' => 'approved',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'cancelled',
+        ]);
+    }
+
+    public function test_approved_appointment_cannot_be_cancelled_by_customer(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $appointment = $this->createAppointmentFor($customer);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/review', [
+                'status' => 'approved',
+            ])
+            ->assertOk();
+
+        $this->actingAs($customer, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/cancel')
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'approved',
+        ]);
+    }
+
+    public function test_already_reviewed_appointment_cannot_be_reviewed_again(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $appointment = $this->createAppointmentFor($customer);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/review', [
+                'status' => 'approved',
+                'admin_note' => 'Approved in test',
+            ])
+            ->assertOk();
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/appointments/' . $appointment->id . '/review', [
+                'status' => 'rejected',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'approved',
+            'admin_note' => 'Approved in test',
+        ]);
+    }
     public function test_customer_cannot_review_an_appointment(): void
     {
         $owner = User::factory()->create(['role' => 'user']);

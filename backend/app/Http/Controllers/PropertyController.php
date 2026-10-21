@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Property;
 use App\Models\PropertyImage;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -298,11 +299,27 @@ class PropertyController extends Controller
             return $response;
         }
 
-        foreach ($property->images as $image) {
-            Storage::disk('public')->delete($image->image_path);
+        $imagePaths = $property->images()
+            ->pluck('image_path')
+            ->all();
+
+        try {
+            $property->delete();
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'This property cannot be deleted because it has linked records. Please resolve the related records first.',
+            ], 409);
         }
 
-        $property->delete();
+        foreach ($imagePaths as $imagePath) {
+            try {
+                Storage::disk('public')->delete($imagePath);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
 
         return response()->json([
             'message' => 'Property deleted successfully.',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Appointment;
 use App\Models\Property;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AppointmentController extends Controller
@@ -127,29 +128,37 @@ class AppointmentController extends Controller
             'admin_note' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        if ($appointment->status !== 'pending') {
-            return response()->json([
-                'message' => 'Only pending appointments can be reviewed.',
-            ], 422);
-        }
+        $updatedAppointment = DB::transaction(function () use (
+            $request,
+            $appointment,
+            $validated
+        ) {
+            $lockedAppointment = Appointment::whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $appointment->update([
-            'status' => $validated['status'],
-            'admin_note' => $validated['admin_note'] ?? null,
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-        ]);
+            if ($lockedAppointment->status !== 'pending') {
+                abort(422, 'Only pending appointments can be reviewed.');
+            }
+
+            $lockedAppointment->status = $validated['status'];
+            $lockedAppointment->admin_note = $validated['admin_note'] ?? null;
+            $lockedAppointment->reviewed_by = $request->user()->id;
+            $lockedAppointment->reviewed_at = now();
+            $lockedAppointment->save();
+
+            return $lockedAppointment;
+        });
 
         return response()->json([
             'message' => 'Appointment ' . $validated['status'] . ' successfully.',
-            'appointment' => $appointment->fresh()->load([
+            'appointment' => $updatedAppointment->load([
                 'customer:id,name,email',
                 'property',
                 'reviewer:id,name',
             ]),
         ]);
     }
-
     public function cancel(Request $request, Appointment $appointment)
     {
         if ((int) $appointment->user_id !== (int) $request->user()->id ||
@@ -159,17 +168,24 @@ class AppointmentController extends Controller
             ], 403);
         }
 
-        if ($appointment->status !== 'pending') {
-            return response()->json([
-                'message' => 'Only pending appointments can be cancelled.',
-            ], 422);
-        }
+        $cancelledAppointment = DB::transaction(function () use ($appointment) {
+            $lockedAppointment = Appointment::whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $appointment->update(['status' => 'cancelled']);
+            if ($lockedAppointment->status !== 'pending') {
+                abort(422, 'Only pending appointments can be cancelled.');
+            }
+
+            $lockedAppointment->status = 'cancelled';
+            $lockedAppointment->save();
+
+            return $lockedAppointment;
+        });
 
         return response()->json([
             'message' => 'Appointment cancelled successfully.',
-            'appointment' => $appointment->fresh(),
+            'appointment' => $cancelledAppointment,
         ]);
     }
 }
