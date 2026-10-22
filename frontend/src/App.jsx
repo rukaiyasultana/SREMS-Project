@@ -1234,12 +1234,14 @@ function App() {
               active={activePage === 'payments'}
               onClick={() => setActivePage('payments')}
             />
-            <SidebarItem
-              icon={BarChart3}
-              label="Reports"
-              active={activePage === 'reports'}
-              onClick={() => setActivePage('reports')}
-            />
+            {canManageUsers && (
+              <SidebarItem
+                icon={BarChart3}
+                label="Reports"
+                active={activePage === 'reports'}
+                onClick={() => setActivePage('reports')}
+              />
+            )}
           </nav>
         </div>
 
@@ -2347,7 +2349,7 @@ function App() {
             />
           )}
 
-          {activePage === 'reports' && (
+          {activePage === 'reports' && canManageUsers && (
             <ReportsManagement apiRequest={apiRequest} />
           )}
         </main>
