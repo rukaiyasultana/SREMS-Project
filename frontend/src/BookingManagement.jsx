@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   RefreshCw,
   CheckCircle2,
@@ -55,6 +55,8 @@ export default function BookingManagement({ apiRequest, isManager }) {
   }, [apiRequest])
 
   useEffect(() => {
+    // Fetch bookings when the API loader changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadBookings()
   }, [loadBookings])
 

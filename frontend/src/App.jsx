@@ -12,7 +12,7 @@ import {
   ArrowRight,
   ShieldCheck,
   LogOut,
-  Home,
+
   Users,
   CalendarCheck,
   CreditCard,
@@ -37,7 +37,7 @@ import {
   Images,
   Eye as ViewIcon,
   Upload,
-  Phone,
+
   FileText,
   KeyRound,
   ChevronRight,
@@ -445,12 +445,16 @@ function App() {
       .catch((err) => {
         console.error('Session verification:', err.message)
       })
+  // Session verification intentionally runs once on mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
     if (authUser && getToken()) {
       loadProperties()
     }
+  // Property loading is intentionally triggered by authentication changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser])
 
   useEffect(() => {
@@ -459,6 +463,8 @@ function App() {
       url: URL.createObjectURL(file),
     }))
 
+    // Keep previews synchronized with the selected image files.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFilePreviews(previews)
 
     return () => {
@@ -2338,7 +2344,6 @@ function App() {
             <PaymentManagement
               apiRequest={apiRequest}
               isManager={isManager(authUser)}
-              userRole={userRole}
             />
           )}
 

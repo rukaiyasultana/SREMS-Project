@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { CalendarCheck, CheckCircle2, XCircle, RefreshCw, LoaderCircle } from 'lucide-react'
 
 function formatDate(value) {
@@ -68,11 +68,13 @@ export default function AppointmentManagement({ apiRequest, isManager }) {
     } finally {
       setLoading(false)
     }
-  }, [apiRequest, statusFilter, reloadKey])
+  }, [apiRequest, statusFilter])
 
   useEffect(() => {
+    // Refresh is triggered by reloadKey; loading updates occur in the API loader.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAppointments()
-  }, [loadAppointments])
+  }, [loadAppointments, reloadKey])
 
   async function reviewAppointment(appointment, status) {
     const id = appointment?.id

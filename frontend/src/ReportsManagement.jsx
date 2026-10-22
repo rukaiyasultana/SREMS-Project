@@ -82,6 +82,8 @@ export default function ReportsManagement({ apiRequest }) {
   }, [apiRequest])
 
   useEffect(() => {
+    // Load the report when its memoized loader changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadReport()
   }, [loadReport])
 

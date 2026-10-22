@@ -49,7 +49,7 @@ function badge(status) {
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10'
 
-export default function PaymentManagement({ apiRequest, isManager, userRole }) {
+export default function PaymentManagement({ apiRequest, isManager }) {
   const [bookings, setBookings] = useState([])
   const [payments, setPayments] = useState([])
   const [installments, setInstallments] = useState([])
@@ -113,6 +113,8 @@ export default function PaymentManagement({ apiRequest, isManager, userRole }) {
   }, [apiRequest, selectedBooking])
 
   useEffect(() => {
+    // Load initial payment data when the memoized loader changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData()
   }, [loadData])
 
