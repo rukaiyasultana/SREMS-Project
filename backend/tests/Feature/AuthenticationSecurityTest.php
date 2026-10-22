@@ -538,6 +538,68 @@ class AuthenticationSecurityTest extends TestCase
         ]);
     }
 
+    public function test_pending_payments_reserve_installment_balance_until_reviewed(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $customer = User::factory()->create(['role' => 'user']);
+        $firstPayment = $this->createPaymentFor($customer);
+
+        Installment::whereKey($firstPayment->installment_id)->update([
+            'amount_due' => '1000.00',
+            'amount_paid' => '0.00',
+        ]);
+
+        $firstPayment->update(['amount' => '700.00']);
+
+        $secondPayment = Payment::create([
+            'booking_id' => $firstPayment->booking_id,
+            'installment_id' => $firstPayment->installment_id,
+            'user_id' => $customer->id,
+            'amount' => '400.00',
+            'payment_method' => 'cash',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/payments/' . $firstPayment->id . '/review', [
+                'status' => 'approved',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $firstPayment->id,
+            'status' => 'pending',
+        ]);
+
+        $this->assertDatabaseHas('installments', [
+            'id' => $firstPayment->installment_id,
+            'amount_paid' => '0.00',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/payments/' . $secondPayment->id . '/review', [
+                'status' => 'rejected',
+            ])
+            ->assertOk();
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/payments/' . $firstPayment->id . '/review', [
+                'status' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('payment.status', 'approved');
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $secondPayment->id,
+            'status' => 'rejected',
+        ]);
+
+        $this->assertDatabaseHas('installments', [
+            'id' => $firstPayment->installment_id,
+            'amount_paid' => '700.00',
+            'status' => 'partially_paid',
+        ]);
+    }
     public function test_already_reviewed_payment_cannot_be_approved_again(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

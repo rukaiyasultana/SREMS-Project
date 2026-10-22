@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Booking;
 use App\Models\Property;
 use App\Models\PropertyImage;
 use Illuminate\Database\QueryException;
@@ -204,6 +205,17 @@ class PropertyController extends Controller
         $validated = $request->validate(
             $this->propertyRules(true)
         );
+
+        if (
+            ($validated['status'] ?? null) === 'available' &&
+            Booking::where('property_id', $property->id)
+                ->where('status', 'approved')
+                ->exists()
+        ) {
+            return response()->json([
+                'message' => 'This property has an approved booking and cannot be marked available.',
+            ], 422);
+        }
 
         $property->update($validated);
 

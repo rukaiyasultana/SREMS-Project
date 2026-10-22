@@ -23,6 +23,8 @@ return new class extends Migration
                 'reserved',
                 'sold',
                 'rented',
+                'under_construction',
+                'unavailable',
             ])->default('available');
             $table->text('description')->nullable();
             $table->foreignId('created_by')
