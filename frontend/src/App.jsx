@@ -960,7 +960,7 @@ function App() {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900">
         <div className="grid min-h-screen lg:grid-cols-2">
-          <section className="relative hidden overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-blue-800 p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+          <section className="relative hidden overflow-hidden bg-linear-to-br from-slate-950 via-blue-950 to-blue-800 p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
             <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-blue-400/20 blur-3xl" />
             <div className="absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-indigo-400/20 blur-3xl" />
 
@@ -1323,7 +1323,7 @@ function App() {
 
           {activePage === 'dashboard' && (
             <>
-              <section className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-blue-950 to-blue-800 p-6 text-white shadow-xl sm:p-9">
+              <section className="relative mb-8 overflow-hidden rounded-2xl bg-linear-to-r from-slate-950 via-blue-950 to-blue-800 p-6 text-white shadow-xl sm:p-9">
                 <div className="absolute -right-16 -top-28 h-72 w-72 rounded-full bg-blue-400/20 blur-3xl" />
                 <div className="absolute bottom-0 right-1/4 h-24 w-48 rounded-full bg-indigo-400/20 blur-3xl" />
 
@@ -1862,7 +1862,7 @@ function App() {
                 ) : (
                   <>
                     <div className="hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[900px] text-left">
+                      <table className="w-full min-w-225 text-left">
                         <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500">
                           <tr>
                             <th className="px-5 py-4">Property</th>
@@ -2721,7 +2721,7 @@ function App() {
 
       {expandedImage && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/90 p-4"
           onClick={() => setExpandedImage('')}
         >
           <button
@@ -2785,7 +2785,7 @@ function DetailItem({ icon: Icon, label, value }) {
         <Icon size={16} />
         <p className="text-xs font-medium">{label}</p>
       </div>
-      <p className="mt-2 break-words text-sm font-semibold text-slate-800">
+      <p className="mt-2 wrap-break-word text-sm font-semibold text-slate-800">
         {value || 'Ã¢â‚¬â€'}
       </p>
     </div>
