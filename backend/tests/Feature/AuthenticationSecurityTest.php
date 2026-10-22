@@ -322,6 +322,63 @@ class AuthenticationSecurityTest extends TestCase
         $this->assertNotContains($otherPayment->id, $paymentIds);
     }
 
+    public function test_authority_can_review_a_pending_payment(): void
+    {
+        $authority = User::factory()->create(['role' => 'authority']);
+        $customer = User::factory()->create(['role' => 'user']);
+        $payment = $this->createPaymentFor($customer);
+
+        $this->actingAs($authority, 'sanctum')
+            ->patchJson('/api/payments/' . $payment->id . '/review', [
+                'status' => 'approved',
+                'admin_note' => 'Verified by authority',
+            ])
+            ->assertOk()
+            ->assertJsonPath('payment.status', 'approved');
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $payment->id,
+            'status' => 'approved',
+            'reviewed_by' => $authority->id,
+            'admin_note' => 'Verified by authority',
+        ]);
+
+        $this->assertNotNull(
+            Payment::findOrFail($payment->id)->reviewed_at
+        );
+
+        $this->assertDatabaseHas('installments', [
+            'id' => $payment->installment_id,
+            'amount_paid' => '1000.00',
+            'status' => 'partially_paid',
+        ]);
+    }
+
+    public function test_staff_cannot_review_a_payment(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff']);
+        $customer = User::factory()->create(['role' => 'user']);
+        $payment = $this->createPaymentFor($customer);
+
+        $this->actingAs($staff, 'sanctum')
+            ->patchJson('/api/payments/' . $payment->id . '/review', [
+                'status' => 'approved',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $payment->id,
+            'status' => 'pending',
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('installments', [
+            'id' => $payment->installment_id,
+            'amount_paid' => '0.00',
+            'status' => 'pending',
+        ]);
+    }
     public function test_customer_cannot_review_a_payment(): void
     {
         $owner = User::factory()->create(['role' => 'user']);
