@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Appointment;
+use App\Models\Payment;
+use App\Models\Refund;
 use App\Models\Property;
 use App\Models\PropertyImage;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -105,6 +109,27 @@ class PropertyController extends Controller
                 'nullable',
                 'numeric',
                 'gt:0',
+            ],
+            'bedrooms' => [
+                ...$sometimes,
+                'nullable',
+                'integer',
+                'min:0',
+                'max:20',
+            ],
+            'min_down_payment_percentage' => [
+                ...$sometimes,
+                'nullable',
+                'numeric',
+                'min:60',
+                'max:100',
+            ],
+            'approved_installment_months' => [
+                ...$sometimes,
+                'nullable',
+                'integer',
+                'min:1',
+                'max:12',
             ],
             'price' => [
                 ...$sometimes,
@@ -235,6 +260,7 @@ class PropertyController extends Controller
         }
 
         $validated = $request->validate([
+            'replace_existing' => ['sometimes', 'boolean'],
             'images' => ['required', 'array', 'min:1', 'max:10'],
             'images.*' => [
                 'required',
@@ -244,6 +270,20 @@ class PropertyController extends Controller
             ],
         ]);
 
+        $replaceExisting = $request->boolean('replace_existing');
+
+        $oldImages = $replaceExisting
+            ? $property->images()->get()
+            : collect();
+
+        $oldImagePaths = $oldImages
+            ->pluck('image_path')
+            ->filter()
+            ->all();
+
+        $oldImageIds = $oldImages->modelKeys();
+
+        $storedFiles = [];
         $savedImages = [];
 
         try {
@@ -256,23 +296,57 @@ class PropertyController extends Controller
                     );
                 }
 
-                $savedImages[] = PropertyImage::create([
-                    'property_id' => $property->id,
-                    'image_path' => $path,
-                    'image_name' => $image->getClientOriginalName(),
-                ]);
+                $storedFiles[] = [
+                    'path' => $path,
+                    'name' => $image->getClientOriginalName(),
+                ];
             }
+
+            DB::transaction(function () use (
+                $property,
+                $storedFiles,
+                $replaceExisting,
+                $oldImageIds,
+                &$savedImages
+            ) {
+                foreach ($storedFiles as $file) {
+                    $savedImages[] = PropertyImage::create([
+                        'property_id' => $property->id,
+                        'image_path' => $file['path'],
+                        'image_name' => $file['name'],
+                    ]);
+                }
+
+                if ($replaceExisting && !empty($oldImageIds)) {
+                    PropertyImage::where('property_id', $property->id)
+                        ->whereIn('id', $oldImageIds)
+                        ->delete();
+                }
+            });
         } catch (\Throwable $e) {
-            foreach ($savedImages as $savedImage) {
-                Storage::disk('public')->delete($savedImage->image_path);
-                $savedImage->delete();
+            foreach ($storedFiles as $file) {
+                try {
+                    Storage::disk('public')->delete($file['path']);
+                } catch (\Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
             throw $e;
         }
 
+        foreach ($oldImagePaths as $oldImagePath) {
+            try {
+                Storage::disk('public')->delete($oldImagePath);
+            } catch (\Throwable $cleanupException) {
+                report($cleanupException);
+            }
+        }
+
         return response()->json([
-            'message' => 'Property images uploaded successfully.',
+            'message' => $replaceExisting
+                ? 'Property images replaced successfully.'
+                : 'Property images uploaded successfully.',
             'images' => collect($savedImages)->map(fn($image) => [
                 'id' => $image->id,
                 'image_name' => $image->image_name,
@@ -281,7 +355,6 @@ class PropertyController extends Controller
             ])->values(),
         ], 201);
     }
-
     public function deleteImage(
         Request $request,
         Property $property,
@@ -305,36 +378,163 @@ class PropertyController extends Controller
         ]);
     }
 
+    public function archived(Request $request)
+    {
+        if ($response = $this->ensureCanManage($request)) {
+            return $response;
+        }
+
+        $query = Property::onlyTrashed()
+            ->with(['creator:id,name', 'images']);
+
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+
+            $query->where(function ($q) use ($search) {
+                $q->where('property_code', 'like', "%{$search}%")
+                    ->orWhere('property_name', 'like', "%{$search}%")
+                    ->orWhere('project_name', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%");
+            });
+        }
+
+        return response()->json($query->latest('deleted_at')->paginate(10));
+    }
+
     public function destroy(Request $request, Property $property)
     {
         if ($response = $this->ensureCanManage($request)) {
             return $response;
         }
 
-        $imagePaths = $property->images()
-            ->pluck('image_path')
-            ->all();
+        $toCents = static function ($amount): int {
+            $parts = explode('.', (string) $amount, 2);
+            $whole = (int) ($parts[0] ?? 0);
+            $fraction = str_pad(substr($parts[1] ?? '0', 0, 2), 2, '0');
+
+            return ($whole * 100) + (int) $fraction;
+        };
 
         try {
-            $property->delete();
+            $result = DB::transaction(function () use ($property, $toCents) {
+
+                // Lock order: Property -> Bookings -> Payments -> Refunds -> Appointments
+                $lockedProperty = Property::whereKey($property->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $bookings = Booking::where('property_id', $lockedProperty->id)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $bookingIds = $bookings->pluck('id');
+
+                $payments = Payment::whereIn('booking_id', $bookingIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $refunds = Refund::whereIn('booking_id', $bookingIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('booking_id');
+
+                $appointments = Appointment::where('property_id', $lockedProperty->id)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                // Pending payments must be resolved first.
+                if ($payments->contains('status', 'pending')) {
+                    return [
+                        'error' => 'This property cannot be archived while pending payments exist. Admin must resolve them first.',
+                    ];
+                }
+
+                // All active bookings must be cancelled by Admin.
+                if ($bookings->contains(fn ($booking) =>
+                    in_array($booking->status, ['pending', 'approved'], true)
+                )) {
+                    return [
+                        'error' => 'Cancel all pending or approved bookings before archiving this property.',
+                    ];
+                }
+
+                // Verify the full refund and customer confirmation for every booking.
+                foreach ($bookings as $booking) {
+                    $bookingPayments = $payments->where('booking_id', $booking->id);
+
+                    $approvedTotalCents = $bookingPayments
+                        ->where('status', 'approved')
+                        ->sum(fn ($payment) => $toCents($payment->amount));
+
+                    $refund = $refunds->get($booking->id);
+
+                    if ($approvedTotalCents > 0) {
+                        if (!$refund) {
+                            return [
+                                'error' => "Booking #{$booking->id} has approved payments but no refund record.",
+                            ];
+                        }
+
+                        if ($toCents($refund->amount) !== $approvedTotalCents) {
+                            return [
+                                'error' => "Booking #{$booking->id} does not have a complete full refund.",
+                            ];
+                        }
+
+                        if (
+                            !$refund->customer_confirmed_at ||
+                            (int) $refund->customer_confirmed_by !== (int) $booking->user_id
+                        ) {
+                            return [
+                                'error' => "Booking #{$booking->id} refund has not been confirmed by its customer.",
+                            ];
+                        }
+                    } elseif ($refund) {
+                        return [
+                            'error' => "Booking #{$booking->id} has a refund record but no approved payment.",
+                        ];
+                    }
+                }
+
+                // All active appointments must be cancelled by Admin.
+                if ($appointments->contains(fn ($appointment) =>
+                    in_array($appointment->status, ['pending', 'approved'], true)
+                )) {
+                    return [
+                        'error' => 'Cancel all pending or approved appointments before archiving this property.',
+                    ];
+                }
+
+                // Soft delete only. Keep images and all historical records.
+                $lockedProperty->delete();
+
+                return [
+                    'success' => true,
+                    'deleted_at' => $lockedProperty->deleted_at?->toISOString(),
+                ];
+            });
+
+            if (isset($result['error'])) {
+                return response()->json([
+                    'message' => $result['error'],
+                ], 409);
+            }
+
+            return response()->json([
+                'message' => 'Property archived successfully. Historical records and images have been preserved.',
+                'property_id' => $property->id,
+                'deleted_at' => $result['deleted_at'],
+            ]);
         } catch (QueryException $exception) {
             report($exception);
 
             return response()->json([
-                'message' => 'This property cannot be deleted because it has linked records. Please resolve the related records first.',
+                'message' => 'The property could not be archived because of a database constraint. No historical records were deleted.',
             ], 409);
         }
-
-        foreach ($imagePaths as $imagePath) {
-            try {
-                Storage::disk('public')->delete($imagePath);
-            } catch (\Throwable $exception) {
-                report($exception);
-            }
-        }
-
-        return response()->json([
-            'message' => 'Property deleted successfully.',
-        ]);
     }
 }
