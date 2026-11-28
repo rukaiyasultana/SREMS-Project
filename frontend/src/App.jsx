@@ -1,11 +1,13 @@
-// Person 1: Main Application, Navigation & Property Management Integration
 import { useEffect, useState } from 'react'
 import BookingManagement from './BookingManagement'
 import AppointmentManagement from './AppointmentManagement'
 import PaymentManagement from './PaymentManagement'
 import ReportsManagement from './ReportsManagement'
+import MessagingManagement from './MessagingManagement'
+import AccountRequestManagement from './AccountRequestManagement'
 import {
   Building2,
+  Archive,
   Mail,
   LockKeyhole,
   Eye,
@@ -41,6 +43,7 @@ import {
 
   FileText,
   KeyRound,
+  Sparkles,
   ChevronRight,
 } from 'lucide-react'
 
@@ -54,6 +57,9 @@ const EMPTY_PROPERTY = {
   property_type: 'apartment',
   location: '',
   size_sqft: '',
+  bedrooms: '',
+  min_down_payment_percentage: '',
+  approved_installment_months: '',
   price: '',
   status: 'available',
   description: '',
@@ -147,7 +153,7 @@ function isManager(user) {
 }
 
 function formatLabel(value) {
-  if (!value) return 'Ã¢â‚¬â€'
+  if (!value) return 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'
 
   return String(value)
     .replaceAll('_', ' ')
@@ -235,7 +241,17 @@ async function apiRequest(path, options = {}) {
     }
     return await response.blob()
   }
-  const data = await response.json().catch(() => ({}))
+  const responseText = await response.text()
+  const normalizedResponseText = responseText.trimStart().replace(/^\uFEFF/, '')
+  let data = {}
+
+  if (normalizedResponseText) {
+    try {
+      data = JSON.parse(normalizedResponseText)
+    } catch {
+      throw new Error('The server returned an invalid JSON response. Please check the backend response.')
+    }
+  }
 
   if (!response.ok) {
     if (response.status === 401) {
@@ -369,6 +385,36 @@ function App() {
   const [rememberMe, setRememberMe] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const [passwordResetToken] = useState(() => {
+    return new URLSearchParams(window.location.search).get('password-reset') || ''
+  })
+  const [passwordResetEmail, setPasswordResetEmail] = useState(() => {
+    return new URLSearchParams(window.location.search).get('email') || ''
+  })
+  const [passwordResetPassword, setPasswordResetPassword] = useState('')
+  const [passwordResetConfirmation, setPasswordResetConfirmation] = useState('')
+  const [passwordResetSubmitting, setPasswordResetSubmitting] = useState(false)
+  const [passwordResetError, setPasswordResetError] = useState('')
+  const [passwordResetSuccess, setPasswordResetSuccess] = useState('')
+  const [passwordResetComplete, setPasswordResetComplete] = useState(false)
+
+  const [showAccountRequest, setShowAccountRequest] = useState(false)
+  const [accountRequestForm, setAccountRequestForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    message: '',
+  })
+  const [accountRequestSubmitting, setAccountRequestSubmitting] = useState(false)
+  const [accountRequestError, setAccountRequestError] = useState('')
+  const [accountRequestSuccess, setAccountRequestSuccess] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [passwordChangeError, setPasswordChangeError] = useState('')
+  const [changingPassword, setChangingPassword] = useState(false)
   const [authUser, setAuthUser] = useState(() => getSavedUser())
   const [activePage, setActivePage] = useState('dashboard')
 
@@ -399,6 +445,57 @@ function App() {
     from: null,
     to: null,
   })
+  const [archivedProperties, setArchivedProperties] = useState([])
+  const [archivedPropertiesLoading, setArchivedPropertiesLoading] = useState(false)
+  const [archivedPropertiesError, setArchivedPropertiesError] = useState('')
+  const [archivedPagination, setArchivedPagination] = useState({
+    current_page: 1,
+    last_page: 1,
+    per_page: 10,
+    total: 0,
+  })
+
+  const [recommendationPreferences, setRecommendationPreferences] = useState({
+    property_type: '',
+    budget_max: '',
+    location: '',
+    min_size_sqft: '',
+  })
+  const [recommendations, setRecommendations] = useState([])
+  const [recommendationsLoading, setRecommendationsLoading] = useState(false)
+  const [recommendationsSearched, setRecommendationsSearched] = useState(false)
+  const [recommendationError, setRecommendationError] = useState('')
+
+  const [assessmentForm, setAssessmentForm] = useState({
+    monthly_income: '',
+    current_savings: '',
+    daily_expenses: '',
+    other_monthly_expenses: '',
+    has_existing_loan: 'no',
+    existing_loan_balance: '0',
+    monthly_loan_installment: '0',
+    available_down_payment: '',
+    preferred_location: '',
+    property_type: 'apartment',
+    required_size_sqft: '',
+    bedrooms: '',
+    maximum_budget: '',
+    preferred_features: '',
+  })
+  const [assessmentSubmitted, setAssessmentSubmitted] = useState(false)
+  const [assessmentLoading, setAssessmentLoading] = useState(false)
+  const [assessmentError, setAssessmentError] = useState('')
+  const [assessmentResult, setAssessmentResult] = useState(null)
+
+  const updateAssessmentField = (field, value) => {
+    setAssessmentForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }))
+    setAssessmentSubmitted(false)
+    setAssessmentResult(null)
+    setAssessmentError('')
+  }
   const [propertyForm, setPropertyForm] = useState(EMPTY_PROPERTY)
   const [editingProperty, setEditingProperty] = useState(null)
   const [savingProperty, setSavingProperty] = useState(false)
@@ -451,12 +548,20 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (authUser && getToken()) {
+    if (authUser && getToken() && !(getUserRole(authUser) === 'user' && authUser.must_change_password)) {
       loadProperties()
     }
   // Property loading is intentionally triggered by authentication changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser])
+
+  useEffect(() => {
+    if (activePage === 'archived-properties' && canManageProperties && getToken()) {
+      loadArchivedProperties(1)
+    }
+    // Archive data loads when a manager opens the archive page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePage, canManageProperties])
 
   useEffect(() => {
     const previews = selectedFiles.map((file) => ({
@@ -486,6 +591,7 @@ function App() {
           password,
         }),
       })
+
 
       const token = getResponseToken(data)
       let user = getResponseUser(data)
@@ -543,6 +649,46 @@ function App() {
     }
   }
 
+  async function handleChangePassword(event) {
+    event.preventDefault()
+    setPasswordChangeError('')
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordChangeError('New password and confirmation do not match.')
+      return
+    }
+
+    setChangingPassword(true)
+
+    try {
+      const data = await apiRequest('/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          current_password: currentPassword,
+          password: newPassword,
+          password_confirmation: confirmNewPassword,
+        }),
+      })
+
+      const updatedUser = getResponseUser(data) || {
+        ...authUser,
+        must_change_password: false,
+      }
+
+      const rememberSession = Boolean(localStorage.getItem('srems_token'))
+
+      saveSession(getToken(), updatedUser, rememberSession)
+      setAuthUser(updatedUser)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setActivePage('dashboard')
+    } catch (err) {
+      setPasswordChangeError(err.message || 'Unable to change password.')
+    } finally {
+      setChangingPassword(false)
+    }
+  }
   async function handleCreateUser(event) {
     event.preventDefault()
     setUserMessage('')
@@ -557,7 +703,7 @@ function App() {
     setCreatingUser(true)
 
     try {
-      const data = await apiRequest('/users', {
+      const data = await apiRequest('/admin/users', {
         method: 'POST',
         body: JSON.stringify(userForm),
       })
@@ -643,6 +789,58 @@ function App() {
     }
   }
 
+  async function loadArchivedProperties(page = 1) {
+    if (!canManageProperties || !getToken()) return
+
+    setArchivedPropertiesLoading(true)
+    setArchivedPropertiesError('')
+
+    try {
+      const response = await apiRequest(
+        '/archived-properties?page=' + String(page)
+      )
+
+      const pagination =
+        response?.current_page
+          ? response
+          : response?.data?.current_page
+            ? response.data
+            : null
+
+      const list =
+        pagination?.data ||
+        response?.data?.data ||
+        response?.data ||
+        response?.properties ||
+        response?.results ||
+        []
+
+      setArchivedProperties(Array.isArray(list) ? list : [])
+
+      if (pagination) {
+        setArchivedPagination({
+          current_page: Number(pagination.current_page || 1),
+          last_page: Number(pagination.last_page || 1),
+          per_page: Number(pagination.per_page || 10),
+          total: Number(pagination.total || 0),
+        })
+      } else {
+        setArchivedPagination({
+          current_page: 1,
+          last_page: 1,
+          per_page: Array.isArray(list) ? list.length || 10 : 10,
+          total: Array.isArray(list) ? list.length : 0,
+        })
+      }
+    } catch (err) {
+      setArchivedPropertiesError(
+        err.message || 'Unable to load archived properties.'
+      )
+    } finally {
+      setArchivedPropertiesLoading(false)
+    }
+  }
+
   function resetPropertyForm() {
     setPropertyForm(EMPTY_PROPERTY)
     setEditingProperty(null)
@@ -678,6 +876,9 @@ function App() {
       property_type: String(property.property_type || 'apartment').toLowerCase(),
       location: property.location || '',
       size_sqft: property.size_sqft ?? '',
+      bedrooms: property.bedrooms ?? '',
+      min_down_payment_percentage: property.min_down_payment_percentage ?? '',
+      approved_installment_months: property.approved_installment_months ?? '',
       price: property.price ?? '',
       status: String(property.status || 'available').toLowerCase(),
       description: property.description || '',
@@ -692,6 +893,8 @@ function App() {
     if (!files.length) return
 
     const formData = new FormData()
+
+    formData.append('replace_existing', '1')
 
     files.forEach((file) => {
       formData.append('images[]', file)
@@ -724,6 +927,9 @@ function App() {
     try {
       const payload = {
         ...propertyForm,
+        bedrooms: propertyForm.bedrooms === '' ? null : Number(propertyForm.bedrooms),
+        min_down_payment_percentage: propertyForm.min_down_payment_percentage === '' ? null : Number(propertyForm.min_down_payment_percentage),
+        approved_installment_months: propertyForm.approved_installment_months === '' ? null : Number(propertyForm.approved_installment_months),
         size_sqft:
           propertyForm.size_sqft === '' ? null : Number(propertyForm.size_sqft),
         price: propertyForm.price === '' ? null : Number(propertyForm.price),
@@ -901,6 +1107,113 @@ function App() {
       setAppointmentSubmitting(false)
     }
   }
+  async function handleAssessmentSubmit(event) {
+    event.preventDefault()
+
+    if (assessmentLoading) return
+
+    const income = Number(assessmentForm.monthly_income)
+    const budget = Number(assessmentForm.maximum_budget)
+    const downPayment = Number(assessmentForm.available_down_payment)
+
+    if (
+      !Number.isFinite(income) ||
+      income <= 0 ||
+      !Number.isFinite(budget) ||
+      budget <= 0 ||
+      !Number.isFinite(downPayment) ||
+      downPayment < 0
+    ) {
+      setAssessmentError('Please enter valid financial information.')
+      return
+    }
+
+    const payload = {
+      monthly_income: income,
+      current_savings: Number(assessmentForm.current_savings),
+      daily_expenses: Number(assessmentForm.daily_expenses),
+      other_monthly_expenses: Number(assessmentForm.other_monthly_expenses),
+      has_existing_loan: assessmentForm.has_existing_loan,
+      existing_loan_balance:
+        assessmentForm.has_existing_loan === 'yes'
+          ? Number(assessmentForm.existing_loan_balance)
+          : 0,
+      monthly_loan_installment:
+        assessmentForm.has_existing_loan === 'yes'
+          ? Number(assessmentForm.monthly_loan_installment)
+          : 0,
+      available_down_payment: downPayment,
+      preferred_location: assessmentForm.preferred_location.trim(),
+      property_type: assessmentForm.property_type,
+      required_size_sqft: Number(assessmentForm.required_size_sqft),
+      bedrooms: Number(assessmentForm.bedrooms),
+      maximum_budget: budget,
+      preferred_features: assessmentForm.preferred_features.trim() || null,
+    }
+
+    setAssessmentLoading(true)
+    setAssessmentError('')
+    setAssessmentSubmitted(false)
+    setAssessmentResult(null)
+
+    try {
+      const data = await apiRequest('/ai-advisor/assess', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+
+      setAssessmentResult(data)
+      setAssessmentSubmitted(true)
+    } catch (err) {
+      setAssessmentError(
+        err.message || 'Unable to complete the financial assessment.'
+      )
+    } finally {
+      setAssessmentLoading(false)
+    }
+  }
+  async function handleGetRecommendations(e) {
+    e.preventDefault()
+    setRecommendationsLoading(true)
+    setRecommendationError('')
+    setRecommendationsSearched(false)
+
+    try {
+      const payload = {}
+
+      if (recommendationPreferences.property_type) {
+        payload.property_type = recommendationPreferences.property_type
+      }
+
+      if (recommendationPreferences.budget_max !== '') {
+        payload.budget_max = Number(recommendationPreferences.budget_max)
+      }
+
+      if (recommendationPreferences.location.trim()) {
+        payload.location = recommendationPreferences.location.trim()
+      }
+
+      if (recommendationPreferences.min_size_sqft !== '') {
+        payload.min_size_sqft = Number(recommendationPreferences.min_size_sqft)
+      }
+
+      const data = await apiRequest('/recommendations/properties', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+
+      setRecommendations(
+        Array.isArray(data?.recommendations) ? data.recommendations : []
+      )
+      setRecommendationsSearched(true)
+    } catch (err) {
+      setRecommendationError(
+        err.message || 'Unable to generate property recommendations.'
+      )
+    } finally {
+      setRecommendationsLoading(false)
+    }
+  }
   async function handleViewProperty(property) {
     setViewingProperty(property)
     setLoadingDetails(true)
@@ -955,6 +1268,170 @@ function App() {
     } finally {
       setDeletingImageId(null)
     }
+  }
+
+  async function handleAccountRequestSubmit(event) {
+    event.preventDefault()
+    setAccountRequestError('')
+    setAccountRequestSuccess('')
+    setAccountRequestSubmitting(true)
+
+    try {
+      const result = await apiRequest('/account-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: accountRequestForm.name.trim(),
+          email: accountRequestForm.email.trim(),
+          phone: accountRequestForm.phone.trim(),
+          address: accountRequestForm.address.trim(),
+          message: accountRequestForm.message.trim() || null,
+        }),
+      })
+
+      setAccountRequestSuccess(
+        result?.message ||
+        'Your account request has been submitted. Please wait for Admin review.'
+      )
+
+      setAccountRequestForm({
+        name: '',
+        email: '',
+        phone: '',
+        address: '',
+        message: '',
+      })
+    } catch (err) {
+      setAccountRequestError(
+        err.message || 'Unable to submit your account request.'
+      )
+    } finally {
+      setAccountRequestSubmitting(false)
+    }
+  }
+
+  async function handlePasswordResetSubmit(event) {
+    event.preventDefault()
+    setPasswordResetError('')
+    setPasswordResetSuccess('')
+    setPasswordResetSubmitting(true)
+
+    try {
+      const result = await apiRequest('/password/reset', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: passwordResetToken,
+          email: passwordResetEmail.trim(),
+          password: passwordResetPassword,
+          password_confirmation: passwordResetConfirmation,
+        }),
+      })
+
+      setPasswordResetSuccess(
+        result?.message || 'Password reset successfully. You can now log in.'
+      )
+      setPasswordResetPassword('')
+      setPasswordResetConfirmation('')
+      setPasswordResetComplete(true)
+      setEmail(passwordResetEmail.trim())
+
+      window.history.replaceState(
+        {},
+        document.title,
+        window.location.pathname
+      )
+    } catch (err) {
+      setPasswordResetError(
+        err.message || 'Unable to reset your password. The link may have expired.'
+      )
+    } finally {
+      setPasswordResetSubmitting(false)
+    }
+  }
+
+  if (
+    passwordResetToken &&
+    passwordResetEmail &&
+    !passwordResetComplete &&
+    (!authUser || !getToken())
+  ) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-lg sm:p-9">
+          <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+            <LockKeyhole size={28} />
+          </div>
+
+          <h1 className="text-2xl font-bold text-slate-900">
+            Set Your Account Password
+          </h1>
+
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            Create a secure password for your approved SREMS Customer account.
+          </p>
+
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+            <span className="font-semibold">Account email:</span>
+            <p className="mt-1 break-all">{passwordResetEmail}</p>
+          </div>
+
+          {passwordResetError && (
+            <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {passwordResetError}
+            </div>
+          )}
+
+          <form onSubmit={handlePasswordResetSubmit} className="mt-6 space-y-5">
+            <Field label="New Password" icon={LockKeyhole} required>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={passwordResetPassword}
+                onChange={(event) => setPasswordResetPassword(event.target.value)}
+                placeholder="At least 8 characters"
+                className={iconInputClass}
+              />
+            </Field>
+
+            <Field label="Confirm New Password" icon={LockKeyhole} required>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={passwordResetConfirmation}
+                onChange={(event) => setPasswordResetConfirmation(event.target.value)}
+                placeholder="Enter your password again"
+                className={iconInputClass}
+              />
+            </Field>
+
+            <button
+              type="submit"
+              disabled={passwordResetSubmitting}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {passwordResetSubmitting ? (
+                <>
+                  <LoaderCircle size={18} className="animate-spin" />
+                  Setting password...
+                </>
+              ) : (
+                <>
+                  Set Password
+                  <ArrowRight size={18} />
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-xs text-slate-400">
+            SREMS Ã‚Â· Secure Account Setup
+          </p>
+        </div>
+      </div>
+    )
   }
 
   if (!authUser || !getToken()) {
@@ -1015,7 +1492,7 @@ function App() {
             </div>
 
             <p className="relative z-10 text-xs text-blue-200/70">
-              SREMS Ã‚Â· Smart Real Estate Management System
+              SREMS · Smart Real Estate Management System
             </p>
           </section>
 
@@ -1045,6 +1522,12 @@ function App() {
                   management dashboard.
                 </p>
               </div>
+
+              {passwordResetSuccess && (
+                <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                  {passwordResetSuccess}
+                </div>
+              )}
 
               <MessageBox message={error} type="error" onClose={() => setError('')} />
 
@@ -1116,18 +1599,156 @@ function App() {
                   <ShieldCheck size={19} className="mt-0.5 text-blue-700" />
                   <div>
                     <p className="text-sm font-semibold text-slate-800">
-                      Authorized access only
+                      Account approval required
                     </p>
                     <p className="mt-1 text-xs leading-5 text-slate-500">
-                      New accounts must be created by an Admin or Authority.
-                      Public registration is disabled.
+                      New Customer accounts are created only after Admin review
+                      and approval.
                     </p>
                   </div>
                 </div>
               </div>
 
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAccountRequest(!showAccountRequest)
+                  setAccountRequestError('')
+                  setAccountRequestSuccess('')
+                }}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3.5 text-sm font-semibold text-blue-800 transition hover:bg-blue-100"
+              >
+                <Mail size={18} />
+                {showAccountRequest ? 'Close Account Request' : 'Message with Admin'}
+              </button>
+
+              {showAccountRequest && (
+                <form
+                  onSubmit={handleAccountRequestSubmit}
+                  className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-5"
+                >
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      Request a Customer Account
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      Submit your details. An Admin will review your request
+                      before creating your account.
+                    </p>
+                  </div>
+
+                  {accountRequestError && (
+                    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                      {accountRequestError}
+                    </div>
+                  )}
+
+                  {accountRequestSuccess && (
+                    <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                      {accountRequestSuccess}
+                    </div>
+                  )}
+
+                  <Field label="Full name" required>
+                    <input
+                      type="text"
+                      required
+                      maxLength={255}
+                      autoComplete="name"
+                      value={accountRequestForm.name}
+                      onChange={(event) => setAccountRequestForm({
+                        ...accountRequestForm,
+                        name: event.target.value,
+                      })}
+                      placeholder="Enter your full name"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field label="Email address" required>
+                    <input
+                      type="email"
+                      required
+                      maxLength={255}
+                      autoComplete="email"
+                      value={accountRequestForm.email}
+                      onChange={(event) => setAccountRequestForm({
+                        ...accountRequestForm,
+                        email: event.target.value,
+                      })}
+                      placeholder="you@example.com"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field label="Phone number" required>
+                    <input
+                      type="tel"
+                      required
+                      maxLength={30}
+                      autoComplete="tel"
+                      value={accountRequestForm.phone}
+                      onChange={(event) => setAccountRequestForm({
+                        ...accountRequestForm,
+                        phone: event.target.value,
+                      })}
+                      placeholder="Enter your phone number"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field label="Address" required>
+                    <textarea
+                      required
+                      maxLength={1000}
+                      rows={3}
+                      autoComplete="street-address"
+                      value={accountRequestForm.address}
+                      onChange={(event) => setAccountRequestForm({
+                        ...accountRequestForm,
+                        address: event.target.value,
+                      })}
+                      placeholder="Enter your address"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field label="Message (optional)">
+                    <textarea
+                      maxLength={2000}
+                      rows={3}
+                      value={accountRequestForm.message}
+                      onChange={(event) => setAccountRequestForm({
+                        ...accountRequestForm,
+                        message: event.target.value,
+                      })}
+                      placeholder="Write a message for the Admin..."
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <button
+                    type="submit"
+                    disabled={accountRequestSubmitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {accountRequestSubmitting ? (
+                      <>
+                        <LoaderCircle size={18} className="animate-spin" />
+                        Submitting request...
+                      </>
+                    ) : (
+                      <>
+                        Submit Account Request
+                        <ArrowRight size={18} />
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
+
               <p className="mt-8 text-center text-xs text-slate-400">
-                Ã‚Â© {new Date().getFullYear()} SREMS. All rights reserved.
+                &copy; {new Date().getFullYear()} SREMS. All rights reserved.
               </p>
             </div>
           </section>
@@ -1136,6 +1757,103 @@ function App() {
     )
   }
 
+  if (
+    authUser &&
+    getToken() &&
+    userRole === 'user' &&
+    authUser.must_change_password
+  ) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-lg sm:p-9">
+          <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+            <ShieldCheck size={29} />
+          </div>
+
+          <h1 className="text-2xl font-bold text-slate-900">
+            Change Your Password
+          </h1>
+
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            For account security, you must change your initial password before accessing SREMS.
+          </p>
+
+          {passwordChangeError && (
+            <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {passwordChangeError}
+            </div>
+          )}
+
+          <form onSubmit={handleChangePassword} className="mt-6 space-y-5">
+            <Field label="Current Password" icon={LockKeyhole} required>
+              <input
+                required
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter your initial password"
+                className={iconInputClass}
+              />
+            </Field>
+
+            <Field label="New Password" icon={LockKeyhole} required>
+              <input
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className={iconInputClass}
+              />
+            </Field>
+
+            <Field label="Confirm New Password" icon={LockKeyhole} required>
+              <input
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Re-enter your new password"
+                className={iconInputClass}
+              />
+            </Field>
+
+            <button
+              type="submit"
+              disabled={changingPassword}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {changingPassword ? (
+                <>
+                  <LoaderCircle size={18} className="animate-spin" />
+                  Changing Password...
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={18} />
+                  Change Password
+                </>
+              )}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+          >
+            <LogOut size={17} />
+            Log Out
+          </button>
+        </div>
+      </div>
+    )
+  }
   const visibleModules = MODULES.filter(
     (module) => !module.adminOnly || canManageUsers
   )
@@ -1202,6 +1920,22 @@ function App() {
               active={activePage === 'properties'}
               onClick={() => setActivePage('properties')}
             />
+            {userRole === 'user' && (
+              <SidebarItem
+                icon={Sparkles}
+                label="AI Helper"
+                active={activePage === 'ai-helper'}
+                onClick={() => setActivePage('ai-helper')}
+              />
+            )}
+            {canManageProperties && (
+              <SidebarItem
+                icon={Archive}
+                label="Archived Properties"
+                active={activePage === 'archived-properties'}
+                onClick={() => setActivePage('archived-properties')}
+              />
+            )}
             {canManageUsers && (
               <SidebarItem
                 icon={Users}
@@ -1235,6 +1969,22 @@ function App() {
               active={activePage === 'payments'}
               onClick={() => setActivePage('payments')}
             />
+            {(isAdmin || userRole === 'user') && (
+              <SidebarItem
+                icon={Mail}
+                label={isAdmin ? 'Customer Messages' : 'Messages'}
+                active={activePage === 'messages'}
+                onClick={() => setActivePage('messages')}
+              />
+            )}
+            {isAdmin && (
+              <SidebarItem
+                icon={Users}
+                label="Account Requests"
+                active={activePage === 'account-requests'}
+                onClick={() => setActivePage('account-requests')}
+              />
+            )}
             {canManageUsers && (
               <SidebarItem
                 icon={BarChart3}
@@ -1375,7 +2125,7 @@ function App() {
                       </div>
                     </div>
                     <p className="mt-4 text-3xl font-bold tracking-tight">
-                      {propertiesLoading ? 'Ã¢â‚¬â€' : stat.value}
+                      {propertiesLoading ? 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â' : stat.value}
                     </p>
                     <p className="mt-1 text-xs text-slate-400">
                       Based on property records
@@ -1593,6 +2343,60 @@ function App() {
                           }
                           placeholder="1450"
                           className={iconInputClass}
+                        />
+                      </Field>
+
+                      <Field label="Bedrooms">
+                        <input
+                          type="number"
+                          min="0"
+                          max="20"
+                          step="1"
+                          value={propertyForm.bedrooms}
+                          onChange={(e) =>
+                            setPropertyForm({
+                              ...propertyForm,
+                              bedrooms: e.target.value,
+                            })
+                          }
+                          placeholder="3"
+                          className={inputClass}
+                        />
+                      </Field>
+
+                      <Field label="Minimum Down Payment (%)">
+                        <input
+                          type="number"
+                          min="60"
+                          max="100"
+                          step="0.01"
+                          value={propertyForm.min_down_payment_percentage}
+                          onChange={(e) =>
+                            setPropertyForm({
+                              ...propertyForm,
+                              min_down_payment_percentage: e.target.value,
+                            })
+                          }
+                          placeholder="60"
+                          className={inputClass}
+                        />
+                      </Field>
+
+                      <Field label="Approved Installment Duration (Months)">
+                        <input
+                          type="number"
+                          min="1"
+                          max="12"
+                          step="1"
+                          value={propertyForm.approved_installment_months}
+                          onChange={(e) =>
+                            setPropertyForm({
+                              ...propertyForm,
+                              approved_installment_months: e.target.value,
+                            })
+                          }
+                          placeholder="12"
+                          className={inputClass}
                         />
                       </Field>
 
@@ -1937,7 +2741,7 @@ function App() {
                                 <td className="px-5 py-4 text-sm text-slate-600">
                                   {property.size_sqft
                                     ? `${Number(property.size_sqft).toLocaleString()} sq ft`
-                                    : 'Ã¢â‚¬â€'}
+                                    : 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'}
                                 </td>
 
                                 <td className="whitespace-nowrap px-5 py-4 text-sm font-bold text-slate-800">
@@ -1999,7 +2803,7 @@ function App() {
                               <img
                                 src={cover}
                                 alt={property.property_name}
-                                className="h-44 w-full object-cover transition-transform duration-300 hover:scale-105"
+                                className="h-44 w-full object-cover"
                               />
                             ) : (
                               <div className="flex h-28 items-center justify-center bg-blue-50 text-blue-600">
@@ -2070,7 +2874,7 @@ function App() {
                 {propertyPagination.last_page > 1 && (
                   <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm text-slate-500">
-                      Showing {propertyPagination.from ?? 0}â€“{propertyPagination.to ?? 0}
+                      Showing {propertyPagination.from ?? 0} to {propertyPagination.to ?? 0}
                       {' '}of {propertyPagination.total} properties
                     </p>
 
@@ -2112,6 +2916,836 @@ function App() {
                   </div>
                 )}
               </div>
+            </section>
+          )}
+
+          {activePage === 'ai-helper' && userRole === 'user' && (
+            <section className="space-y-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                    <Sparkles size={25} />
+                  </div>
+                  <div>
+                    <h1 className="text-2xl font-bold">AI Financial & Property Advisor</h1>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Share your financial capacity and property preferences to get a personalized assessment.
+                    </p>
+                  </div>
+                </div>
+                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Advisor online
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-white p-5 sm:p-6">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm">
+                    <Sparkles size={21} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-slate-900">
+                      Welcome to your Property & Financial Assessment
+                    </h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">
+                      Complete the information below. Your financial details will help determine a realistic property budget and payment capacity.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleAssessmentSubmit}
+                className="space-y-6"
+              >
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <div className="border-b border-slate-100 px-5 py-5 sm:px-7">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                        <DollarSign size={20} />
+                      </div>
+                      <div>
+                        <h2 className="font-bold text-slate-900">01. Financial Information</h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Provide your current monthly financial details.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
+                    <Field label="Monthly Income / Salary (BDT)" required>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.01"
+                        required
+                        value={assessmentForm.monthly_income}
+                        onChange={(event) => updateAssessmentField('monthly_income', event.target.value)}
+                        placeholder="e.g. 80000"
+                        className={inputClass}
+                      />
+                    </Field>
+
+                    <Field label="Current Savings (BDT)" required>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={assessmentForm.current_savings}
+                        onChange={(event) => updateAssessmentField('current_savings', event.target.value)}
+                        placeholder="e.g. 500000"
+                        className={inputClass}
+                      />
+                    </Field>
+
+                    <Field label="Daily Expenses (BDT)" required>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={assessmentForm.daily_expenses}
+                        onChange={(event) => updateAssessmentField('daily_expenses', event.target.value)}
+                        placeholder="Average daily expenses"
+                        className={inputClass}
+                      />
+                    </Field>
+
+                    <Field label="Other Monthly Expenses (BDT)" required>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={assessmentForm.other_monthly_expenses}
+                        onChange={(event) => updateAssessmentField('other_monthly_expenses', event.target.value)}
+                        placeholder="e.g. household, education, bills"
+                        className={inputClass}
+                      />
+                    </Field>
+
+                    <Field label="Do you have an existing loan?" required>
+                      <select
+                        required
+                        value={assessmentForm.has_existing_loan}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          updateAssessmentField('has_existing_loan', value)
+
+                          if (value === 'no') {
+                            setAssessmentForm((previous) => ({
+                              ...previous,
+                              has_existing_loan: 'no',
+                              existing_loan_balance: '0',
+                              monthly_loan_installment: '0',
+                            }))
+                          }
+                        }}
+                        className={inputClass}
+                      >
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </Field>
+
+                    <Field label="Outstanding Loan Balance (BDT)">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={assessmentForm.has_existing_loan === 'no'}
+                        value={assessmentForm.existing_loan_balance}
+                        onChange={(event) => updateAssessmentField('existing_loan_balance', event.target.value)}
+                        className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
+                      />
+                    </Field>
+
+                    <Field label="Monthly Loan Installment (BDT)">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={assessmentForm.has_existing_loan === 'no'}
+                        value={assessmentForm.monthly_loan_installment}
+                        onChange={(event) => updateAssessmentField('monthly_loan_installment', event.target.value)}
+                        placeholder="0"
+                        className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
+                      />
+                    </Field>
+
+                    <Field label="Available Down Payment (BDT)" required>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={assessmentForm.available_down_payment}
+                        onChange={(event) => updateAssessmentField('available_down_payment', event.target.value)}
+                        placeholder="Amount you can allocate"
+                        className={inputClass}
+                      />
+                    </Field>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <div className="border-b border-slate-100 px-5 py-5 sm:px-7">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                        <Building2 size={20} />
+                      </div>
+                      <div>
+                        <h2 className="font-bold text-slate-900">02. Property Requirements</h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Specify the area and property you are looking for.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
+                    <Field label="Preferred Location / Area" icon={MapPin} required>
+                      <input
+                        type="text"
+                        required
+                        maxLength={150}
+                        value={assessmentForm.preferred_location}
+                        onChange={(event) => updateAssessmentField('preferred_location', event.target.value)}
+                        placeholder="e.g. Mirpur, Dhaka"
+                        className={iconInputClass}
+                      />
+                    </Field>
+
+                    <Field label="Property Type" required>
+                      <select
+                        required
+                        value={assessmentForm.property_type}
+                        onChange={(event) => updateAssessmentField('property_type', event.target.value)}
+                        className={inputClass}
+                      >
+                        <option value="apartment">Apartment</option>
+                        <option value="flat">Flat</option>
+                        <option value="house">House</option>
+                        <option value="any">Any type</option>
+                      </select>
+                    </Field>
+
+                    <Field label="Required Size (sq ft)" icon={Ruler} required>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.01"
+                        required
+                        value={assessmentForm.required_size_sqft}
+                        onChange={(event) => updateAssessmentField('required_size_sqft', event.target.value)}
+                        placeholder="e.g. 1200"
+                        className={iconInputClass}
+                      />
+                    </Field>
+
+                    <Field label="Required Bedrooms" required>
+                      <select
+                        required
+                        value={assessmentForm.bedrooms}
+                        onChange={(event) => updateAssessmentField('bedrooms', event.target.value)}
+                        className={inputClass}
+                      >
+                        <option value="">Select bedrooms</option>
+                        <option value="1">1 Bedroom</option>
+                        <option value="2">2 Bedrooms</option>
+                        <option value="3">3 Bedrooms</option>
+                        <option value="4">4 Bedrooms</option>
+                        <option value="5">5 or more</option>
+                      </select>
+                    </Field>
+
+                    <Field label="Maximum Property Budget (BDT)" icon={DollarSign} required>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.01"
+                        required
+                        value={assessmentForm.maximum_budget}
+                        onChange={(event) => updateAssessmentField('maximum_budget', event.target.value)}
+                        placeholder="Your maximum budget"
+                        className={iconInputClass}
+                      />
+                    </Field>
+
+                    <div className="sm:col-span-2">
+                      <Field label="Preferred Features (Optional)">
+                        <textarea
+                          rows={3}
+                          maxLength={1000}
+                          value={assessmentForm.preferred_features}
+                          onChange={(event) => updateAssessmentField('preferred_features', event.target.value)}
+                          placeholder="e.g. parking, lift, nearby school, balcony..."
+                          className={inputClass}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col-reverse justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:px-7">
+                  <p className="text-xs leading-5 text-slate-500">
+                    Your information will be used to assess affordability and property preferences.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={assessmentLoading}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {assessmentLoading ? (
+                      <LoaderCircle size={17} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={17} />
+                    )}
+                    {assessmentLoading ? 'Analyzing...' : 'Submit Assessment'}
+                    {!assessmentLoading && <ArrowRight size={17} />}
+                  </button>
+                </div>
+              </form>
+              {assessmentError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  <p className="font-semibold">Assessment could not be completed.</p>
+                  <p className="mt-1">{assessmentError}</p>
+                </div>
+              )}
+
+              {assessmentSubmitted && assessmentResult && (
+                <div className="space-y-6">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                    <p className="font-semibold">Financial assessment completed.</p>
+                    <p className="mt-1">{assessmentResult.message}</p>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="border-b border-slate-100 p-5">
+                      <h2 className="text-lg font-bold text-slate-900">
+                        Financial Summary
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Monthly affordability based on the information you provided.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+                      {[
+                        ['Monthly Income', assessmentResult.financial_summary?.monthly_income],
+                        ['Monthly Living Expenses', assessmentResult.financial_summary?.monthly_living_expenses],
+                        ['Existing Loan Installment', assessmentResult.financial_summary?.existing_loan_installment],
+                        ['Disposable Income', assessmentResult.financial_summary?.disposable_income],
+                        ['Maximum Affordable Installment', assessmentResult.financial_summary?.max_affordable_monthly_installment],
+                        ['Available Down Payment', assessmentResult.financial_summary?.available_down_payment],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-xl bg-slate-50 p-4">
+                          <p className="text-xs font-medium text-slate-500">{label}</p>
+                          <p className="mt-2 text-lg font-bold text-slate-900">
+                            {formatMoney(value)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="border-b border-slate-100 p-5">
+                      <h2 className="text-lg font-bold text-slate-900">
+                        Property Matching Results
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Only available properties in your selected area are considered.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 lg:grid-cols-5">
+                      {[
+                        ['Requirement Matches', assessmentResult.counts?.area_and_requirement_matches],
+                        ['Recommended', assessmentResult.counts?.recommended],
+                        ['Unverified Terms', assessmentResult.counts?.missing_or_unverified_payment_terms],
+                        ['Insufficient Down Payment', assessmentResult.counts?.insufficient_down_payment],
+                        ['Installment Unaffordable', assessmentResult.counts?.monthly_installment_unaffordable],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-xl bg-slate-50 p-3">
+                          <p className="text-xl font-bold text-slate-900">
+                            {Number(value || 0)}
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-slate-500">{label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {Array.isArray(assessmentResult.recommendations) &&
+                    assessmentResult.recommendations.length > 1 && (
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="border-b border-slate-100 p-5">
+                        <h2 className="text-lg font-bold text-slate-900">
+                          Property Comparison Chart
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Compare the financial requirements of your recommended properties.
+                        </p>
+                      </div>
+
+                      <div className="space-y-6 p-5">
+                        {[
+                          {
+                            key: 'price',
+                            label: 'Property Price',
+                            getValue: (property) => Number(property.price || 0),
+                            formatValue: (value) => formatMoney(value),
+                            barClass: 'bg-blue-600',
+                          },
+                          {
+                            key: 'down-payment',
+                            label: 'Required Down Payment',
+                            getValue: (property) => Number(property.required_down_payment || 0),
+                            formatValue: (value) => formatMoney(value),
+                            barClass: 'bg-emerald-600',
+                          },
+                          {
+                            key: 'monthly-installment',
+                            label: 'Estimated Monthly Installment',
+                            getValue: (property) => Number(property.recommended_monthly_installment || 0),
+                            formatValue: (value) => formatMoney(value),
+                            barClass: 'bg-violet-600',
+                          },
+                          {
+                            key: 'duration',
+                            label: 'Installment Duration',
+                            getValue: (property) => Number(property.recommended_installment_months || 0),
+                            formatValue: (value) => `${value} months`,
+                            barClass: 'bg-amber-500',
+                          },
+                        ].map((metric) => {
+                          const maxValue = Math.max(
+                            ...assessmentResult.recommendations.map(metric.getValue),
+                            1
+                          )
+
+                          return (
+                            <div key={metric.key} className="space-y-3">
+                              <h3 className="text-sm font-semibold text-slate-800">
+                                {metric.label}
+                              </h3>
+
+                              {assessmentResult.recommendations.map((property) => {
+                                const value = metric.getValue(property)
+                                const percentage = Math.min(
+                                  100,
+                                  Math.max(0, (value / maxValue) * 100)
+                                )
+
+                                return (
+                                  <div key={`${metric.key}-${property.id}`} className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                      <span className="font-medium text-slate-700">
+                                        {property.property_name || property.project_name}
+                                      </span>
+                                      <span className="font-semibold text-slate-900">
+                                        {metric.formatValue(value)}
+                                      </span>
+                                    </div>
+
+                                    <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                                      <div
+                                        className={`h-full rounded-full ${metric.barClass}`}
+                                        style={{ width: `${percentage}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+                        Bars show relative values within each comparison category. Actual amounts are displayed beside each bar.
+                      </p>
+                    </section>
+                  )}
+                  {Array.isArray(assessmentResult.recommendations) &&
+                    assessmentResult.recommendations.length > 0 ? (
+                    <div className="space-y-4">
+                      <h2 className="text-lg font-bold text-slate-900">
+                        Recommended Properties
+                      </h2>
+
+                      {assessmentResult.recommendations.map((property) => {
+                        const images = getPropertyImages(property)
+                        const imageUrl = images.length > 0 ? getImageUrl(images[0]) : ''
+                        const financial = property.financial_analysis || {}
+
+                        return (
+                          <article
+                            key={property.id}
+                            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                          >
+                            <div className="grid md:grid-cols-[220px_1fr]">
+                              <div className="min-h-48 bg-slate-100">
+                                {imageUrl ? (
+                                  <img
+                                    src={imageUrl}
+                                    alt={property.property_name || 'Property'}
+                                    className="h-full min-h-48 w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-400">
+                                    No property image
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-4 p-5">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                  <div>
+                                    <h3 className="text-lg font-bold text-slate-900">
+                                      {property.property_name}
+                                    </h3>
+                                    <p className="mt-1 text-sm text-slate-500">
+                                      {property.project_name || 'Project not specified'}
+                                      {' Â· '}
+                                      {property.location}
+                                    </p>
+                                  </div>
+                                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                                    Financially Suitable
+                                  </span>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                  <div>
+                                    <p className="text-xs text-slate-500">Property Price</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {formatMoney(property.price)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-slate-500">Size</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {Number(property.size_sqft || 0).toLocaleString('en-BD')} sqft
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-slate-500">Bedrooms</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {property.bedrooms ?? 'Not specified'}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-slate-500">Required Down Payment</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {formatMoney(property.required_down_payment)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-slate-500">Remaining Balance</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {formatMoney(financial.remaining_balance)}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-slate-500">Installment Duration</p>
+                                    <p className="mt-1 font-semibold text-slate-900">
+                                      {property.recommended_installment_months} months
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                                  <p className="text-xs font-medium text-blue-700">
+                                    Estimated Monthly Installment
+                                  </p>
+                                  <p className="mt-1 text-xl font-bold text-blue-900">
+                                    {formatMoney(property.recommended_monthly_installment)}
+                                  </p>
+                                  <p className="mt-1 text-xs text-blue-700">
+                                    Based on verified property terms and your affordability limit.
+                                  </p>
+                                </div>
+
+                                {Array.isArray(property.match_reasons) &&
+                                  property.match_reasons.length > 0 && (
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-800">
+                                      Why this property qualifies
+                                    </p>
+                                    <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-slate-600">
+                                      {property.match_reasons.map((reason, index) => (
+                                        <li key={index}>{reason}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleViewProperty(property)}
+                                    className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+                                  >
+                                    View Details
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  ) : Array.isArray(assessmentResult.down_payment_suggestions) &&
+                    assessmentResult.down_payment_suggestions.length > 0 ? (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                        <h2 className="text-lg font-bold text-amber-900">
+                          Potential Property Options
+                        </h2>
+                        <p className="mt-2 text-sm text-amber-800">
+                          No property currently fits your available down payment.
+                          These properties match your selected area and requirements,
+                          but you need additional upfront payment before they can become
+                          financially suitable.
+                        </p>
+                      </div>
+
+                      {assessmentResult.down_payment_suggestions.map((property) => {
+                        const images = getPropertyImages(property)
+                        const imageUrl = images.length > 0 ? getImageUrl(images[0]) : ''
+
+                        return (
+                          <article
+                            key={property.id}
+                            className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm"
+                          >
+                            <div className="grid md:grid-cols-[220px_1fr]">
+                              <div className="min-h-48 bg-slate-100">
+                                {imageUrl ? (
+                                  <img
+                                    src={imageUrl}
+                                    alt={property.property_name || 'Property'}
+                                    className="h-full min-h-48 w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex min-h-48 items-center justify-center text-sm text-slate-400">
+                                    No property image
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-4 p-5">
+                                <div>
+                                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                                    Additional Down Payment Needed
+                                  </p>
+                                  <h3 className="mt-1 text-lg font-bold text-slate-900">
+                                    {property.property_name || property.project_name}
+                                  </h3>
+                                  <p className="mt-1 text-sm text-slate-500">
+                                    {property.project_name}
+                                    {property.location ? ` • ${property.location}` : ''}
+                                  </p>
+                                </div>
+
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <div className="rounded-xl bg-slate-50 p-3">
+                                    <p className="text-xs text-slate-500">Property Price</p>
+                                    <p className="mt-1 font-bold text-slate-900">
+                                      {formatMoney(property.price)}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-50 p-3">
+                                    <p className="text-xs text-slate-500">Your Available Down Payment</p>
+                                    <p className="mt-1 font-bold text-slate-900">
+                                      {formatMoney(property.customer_available_down_payment)}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-50 p-3">
+                                    <p className="text-xs text-slate-500">Required Down Payment</p>
+                                    <p className="mt-1 font-bold text-slate-900">
+                                      {formatMoney(property.suggested_required_down_payment)}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                                    <p className="text-xs text-amber-800">Additional Amount Needed</p>
+                                    <p className="mt-1 font-bold text-amber-900">
+                                      {formatMoney(property.additional_down_payment_needed)}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-50 p-3">
+                                    <p className="text-xs text-slate-500">Remaining Balance</p>
+                                    <p className="mt-1 font-bold text-slate-900">
+                                      {formatMoney(property.suggested_remaining_balance)}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-50 p-3">
+                                    <p className="text-xs text-slate-500">Suggested Installment Plan</p>
+                                    <p className="mt-1 font-bold text-slate-900">
+                                      {property.suggested_installment_months} months
+                                    </p>
+                                    <p className="mt-1 text-sm text-slate-600">
+                                      {formatMoney(property.suggested_monthly_installment)} / month
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                                  <p className="max-w-xl text-xs text-slate-500">
+                                    This is a potential target, not a current affordability approval.
+                                    The suggested plan is based on the property's recorded payment terms
+                                    and your submitted financial information.
+                                  </p>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleViewProperty(property)}
+                                    className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+                                  >
+                                    View Details
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
+                      <p className="font-semibold">No suitable property found.</p>
+                      <p className="mt-1">
+                        {assessmentResult.message}
+                        {' '}Properties outside your selected area are not included.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+          {activePage === 'archived-properties' && canManageProperties && (
+
+            <section>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold">Archived Properties</h1>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Archived records are kept here with their historical information preserved.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => loadArchivedProperties(1)}
+                  disabled={archivedPropertiesLoading}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw size={16} className={archivedPropertiesLoading ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
+              </div>
+
+              {archivedPropertiesError && (
+                <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                  {archivedPropertiesError}
+                </div>
+              )}
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                {archivedPropertiesLoading ? (
+                  <div className="flex items-center justify-center gap-3 p-10 text-sm text-slate-500">
+                    <LoaderCircle size={20} className="animate-spin" />
+                    Loading archived properties...
+                  </div>
+                ) : archivedProperties.length === 0 ? (
+                  <div className="p-10 text-center">
+                    <Archive size={34} className="mx-auto mb-3 text-slate-300" />
+                    <h2 className="font-bold text-slate-700">No archived properties</h2>
+                    <p className="mt-2 text-sm text-slate-500">
+                      Archived property records will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {archivedProperties.map((property) => (
+                      <div
+                        key={property.id}
+                        className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <h2 className="font-bold text-slate-800">
+                            {property.property_name || 'Unnamed property'}
+                          </h2>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Code: {property.property_code || 'N/A'}
+                            {property.project_name ? ' ? ' + property.project_name : ''}
+                          </p>
+                          <p className="mt-2 flex items-center gap-1.5 text-sm text-slate-600">
+                            <MapPin size={14} />
+                            {property.location || 'Location not specified'}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Type: {formatLabel(property.property_type || 'other')}
+                            {' ? '}
+                            Status: {formatLabel(property.status || 'unknown')}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 sm:text-right">
+                          <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                            Archived
+                          </span>
+                          <p className="mt-2 text-xs text-slate-500">
+                            Archived on
+                          </p>
+                          <p className="text-sm font-medium text-slate-700">
+                            {property.deleted_at
+                              ? new Date(property.deleted_at).toLocaleString()
+                              : 'Date unavailable'}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {archivedPagination.last_page > 1 && (
+                <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    disabled={archivedPropertiesLoading || archivedPagination.current_page <= 1}
+                    onClick={() => loadArchivedProperties(archivedPagination.current_page - 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="text-sm font-semibold text-slate-700">
+                    Page {archivedPagination.current_page} of {archivedPagination.last_page}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={archivedPropertiesLoading || archivedPagination.current_page >= archivedPagination.last_page}
+                    onClick={() => loadArchivedProperties(archivedPagination.current_page + 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -2350,8 +3984,20 @@ function App() {
             />
           )}
 
+          {activePage === 'messages' && (isAdmin || userRole === 'user') && (
+            <MessagingManagement
+              apiRequest={apiRequest}
+              isAdmin={isAdmin}
+              user={authUser}
+            />
+          )}
+
           {activePage === 'reports' && canManageUsers && (
             <ReportsManagement apiRequest={apiRequest} />
+          )}
+
+          {activePage === 'account-requests' && isAdmin && (
+            <AccountRequestManagement apiRequest={apiRequest} />
           )}
         </main>
       </div>
@@ -2400,11 +4046,11 @@ function App() {
                     <p className="text-sm text-slate-500">
                       Property code:{' '}
                       <span className="font-semibold text-slate-800">
-                        {viewingProperty.property_code || 'Ã¢â‚¬â€'}
+                        {viewingProperty.property_code || 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'}
                       </span>
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Project: {viewingProperty.project_name || 'Ã¢â‚¬â€'}
+                      Project: {viewingProperty.project_name || 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'}
                     </p>
                   </div>
                   <StatusBadge status={viewingProperty.status} />
@@ -2518,7 +4164,7 @@ function App() {
                     value={
                       viewingProperty.size_sqft
                         ? `${Number(viewingProperty.size_sqft).toLocaleString()} sq ft`
-                        : 'Ã¢â‚¬â€'
+                        : 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'
                     }
                   />
                   <DetailItem
@@ -2529,7 +4175,7 @@ function App() {
                   <DetailItem
                     icon={Building2}
                     label="Project Name"
-                    value={viewingProperty.project_name || 'Ã¢â‚¬â€'}
+                    value={viewingProperty.project_name || 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'}
                   />
                   <DetailItem
                     icon={UserRound}
@@ -2537,7 +4183,7 @@ function App() {
                     value={
                       viewingProperty.creator?.name ||
                       viewingProperty.created_by_name ||
-                      'Ã¢â‚¬â€'
+                      'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'
                     }
                   />
                   <DetailItem
@@ -2789,7 +4435,7 @@ function DetailItem({ icon: Icon, label, value }) {
         <p className="text-xs font-medium">{label}</p>
       </div>
       <p className="mt-2 wrap-break-word text-sm font-semibold text-slate-800">
-        {value || 'Ã¢â‚¬â€'}
+        {value || 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â'}
       </p>
     </div>
   )
@@ -2799,16 +4445,21 @@ function pageTitle(page) {
   const titles = {
     dashboard: 'Dashboard',
     properties: 'Property Management',
+    'ai-helper': 'AI Helper',
     users: 'User Management',
     bookings: 'Booking Management',
     appointments: 'Appointments',
     payments: 'Payments',
+    messages: 'Messages',
     reports: 'Reports',
+    'account-requests': 'Account Requests',
   }
 
   return titles[page] || 'Dashboard'
 }
 
 export default App
+
+
 
 
